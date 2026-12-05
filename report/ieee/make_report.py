@@ -125,6 +125,7 @@ for n, r in RGF.items():
     full_reg_rows.append([n, f3(r["random"]["macro_f1"]), f3(r["region5"]["macro_f1"]), f3(r["region5"]["acc"]), f2(r["region5"]["rec"][0])])
 P["T_regfull"] = table("Leave-region-out (5 group folds) versus random 5-fold on all 260,601 rows, pooled.", "tab:regfull", "lcccc", ["Model", "Random F1", "Region-5 F1", "Region-5 acc.", "Region-5 Rec1"], full_reg_rows)
 
+
 # ---------------------------------------------------------------- Table VI full data
 fr = []
 for lab, key in [("Random forest, class-weighted", "RF_bal"), ("Linear SVM, class-weighted", "LinSVC_bal"), ("MLP 128-64 (reference)", "MLP_128_64"), ("Logistic regression", "LogReg"),
@@ -215,6 +216,6 @@ def sub(m):
 
 
 out = re.sub(r"@@(\w+)@@", sub, tpl)
-out = out.replace("$p$=$<$0.001", "$p<0.001$")
+out = out.replace("$p$=$<$0.001", "$p<0.001$").replace(chr(13) + "ef{", chr(92) + "ref{")
 (Path(__file__).parent / "report.tex").write_text(out, encoding="utf-8")
 print("report.tex written;", len(out.split()), "words")

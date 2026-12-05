@@ -163,7 +163,7 @@ title(s, "Format, code and footer requirements are met", "Comment 5 and delivera
 bullets(s, 0.6, 2.0, 5.8, [
     "Report|  IEEEtran, A4, single column, 9 pages, numbered figures and tables.",
     "Footer|  the old Word footer had a stale page total of 2; the IEEE report is built in LaTeX and every page reads Page X of 9.",
-    "Code|  Earthquake_Damage_PR.ipynb runs top to bottom with no prompts; data found automatically in ./data."], 16)
+    "Code|  Earthquake_Damage_PR.ipynb runs top to bottom with no prompts (tested with Jupyter nbconvert in a clean environment); data found automatically in ./data."], 16)
 bullets(s, 6.9, 2.0, 5.8, [
     "Reproducible|  fixed seed 42, identical folds for every method, all learned steps fitted on training folds only.",
     "Runtime|  about 17 minutes on 16 cores; setting FAST = True gives a 3-minute smoke test.",
@@ -175,8 +175,7 @@ title(s, "What the review changed in our conclusions", "Take-aways")
 bullets(s, 0.6, 2.0, 12.0, [
     "Model choice|  class-weighted forest for macro-F1, boosting for micro-F1; threshold tuning is a cheap way to reach the same macro-F1.",
     "Ordinal structure|  no measurable benefit here; reported as a negative result.",
-    "Main caveat|  the headline scores hold inside surveyed regions only. For a new district a geography-free model, or encodings recalibrated on a few local buildings, is safer (second idea untested).",
-    "Next|  geography-robust training, for example masking the encoding at random during training."], 18)
+    "Main caveat|  the headline scores hold inside surveyed regions only. For a new district a geography-free model is safer."], 18)
 
 out = ROOT / "presentation" / "Feedback_Response.pptx"
 prs.save(out)

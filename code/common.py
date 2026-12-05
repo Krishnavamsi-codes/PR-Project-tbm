@@ -116,7 +116,7 @@ class GeoTargetEncoder(BaseEstimator, TransformerMixin):
 
     @staticmethod
     def _lookup(m, keys, fallback):
-        p = m.reindex(keys).values
+        p = m.reindex(keys).to_numpy(copy=True)
         miss = np.isnan(p[:, 0])
         p[miss] = fallback[miss]
         return p

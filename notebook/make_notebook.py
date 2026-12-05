@@ -60,7 +60,12 @@ import numpy as np, pandas as pd
 import matplotlib.pyplot as plt
 from joblib import Parallel, delayed
 from scipy import stats
-from lightgbm import LGBMClassifier
+try:
+    from lightgbm import LGBMClassifier
+except ImportError:                      # install once, non-interactively, if the package is missing
+    import subprocess, sys
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "lightgbm"])
+    from lightgbm import LGBMClassifier
 from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin, clone
 from sklearn.compose import ColumnTransformer, make_column_selector
 from sklearn.decomposition import PCA

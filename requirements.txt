@@ -5,3 +5,7 @@ scikit-learn>=1.4
 joblib
 matplotlib
 tabulate
+lightgbm
+jupyter
+nbconvert
+ipykernel
