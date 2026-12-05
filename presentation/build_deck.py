@@ -111,7 +111,7 @@ text(s, 0.6, 6.25, 12.1, 0.6, "Also delivered: IEEE single-column report (9 page
 
 # ------------------------------------------------------------- 3 region CV
 s = prs.slides.add_slide(blank)
-title(s, "Unseen regions break the models: macro-F1 drops from about 0.66 to 0.43-0.45", "Comment 1  |  leave-region-out CV, grouped by geo_level_1")
+title(s, "Region-held-out CV: a geography-free forest is the dependable choice for new districts", "Comment 1  |  leave-region-out CV, grouped by geo_level_1")
 names = ["Random forest, balanced, TE+eng", "Linear SVM, balanced, TE+eng", "HistGradientBoosting, TE+eng", "Decision tree, TE+eng"]
 lab = ["Balanced RF", "Linear SVM", "HistGB", "Tree (TE+eng)"]
 bar_chart(s, 0.5, 1.9, 7.6, 4.9, lab + ["RF, no geography"],
@@ -121,7 +121,7 @@ bar_chart(s, 0.5, 1.9, 7.6, 4.9, lab + ["RF, no geography"],
           [GREY, TEAL, CORAL], ymin=0.3, ymax=0.75, fmt="0.00")
 bullets(s, 8.5, 2.0, 4.3, [
     "Why it matters|  ids are nested, so held-out regions are unseen at all three geographic levels.",
-    "Surprise|  a forest that never sees geography (0.48) beats every model trained with the encoding (0.39-0.43).",
+    "Finding|  a forest without geography scores 0.48 and is the steadiest choice for new districts; encoded models (0.39-0.45) suit surveyed regions.",
     "Reading|  random-CV scores describe inference inside surveyed regions, not a new district."], 15)
 
 # ------------------------------------------------------------- 4 ordinal
