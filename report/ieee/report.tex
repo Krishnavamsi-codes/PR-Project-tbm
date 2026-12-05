@@ -1,0 +1,283 @@
+\documentclass[10pt,a4paper,onecolumn]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,booktabs,amsmath,amssymb,array,url,cite}
+\usepackage[hidelinks]{hyperref}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\makeatletter
+\def\ps@headings{\def\@oddhead{}\def\@evenhead{}\def\@oddfoot{\hfil\footnotesize Page \thepage\ of \pageref{lastpg}\hfil}\def\@evenfoot{\@oddfoot}}
+\makeatother
+\pagestyle{headings}
+\begin{document}
+
+\title{Earthquake Building-Damage Grading: Feature Extraction, Class-Balanced and Ordinal Classical Models, and Transfer to Unseen Regions}
+\author{\IEEEauthorblockN{Sri Harasha Adithya, KVNM Krishnavamsi, Kommi Vishal Venkat Vaibhav}\\[3pt]
+{\normalsize Pattern Recognition course project, Monsoon 2026}\\
+{\normalsize Code: \url{https://github.com/Krishnavamsi-codes/PR-Project-tbm} (notebook: \texttt{Earthquake\_Damage\_PR.ipynb})}}
+\maketitle
+\thispagestyle{headings}
+
+\begin{abstract}
+We grade 260,601 buildings hit by the 2015 Gorkha earthquake into three ordered damage grades from structural and geographic attributes. The data are imbalanced (grade~1 is 9.6\%), so macro-F1 is our headline metric; micro-F1, the competition metric, is also reported. We study (i) feature extraction---out-of-fold hierarchical target encoding of the geographic ids, engineered features, PCA and filter selection---and (ii) modifications of the decision rule---class weighting, probability-threshold tuning and ordinal decompositions---for decision trees, random forests, SVMs, linear models and gradient boosting, with an MLP as a deep-learning reference only. Every learned step is fitted on the training fold only, and comparisons use identical 5-fold$\times$3 splits of a 20k subsample, Nadeau--Bengio corrected tests, and a confirmation on all rows. Target encoding is the dominant step (macro-F1 +0.141 for the SVM). A class-weighted random forest reaches 0.658 macro-F1 versus 0.581 for the best raw baseline; threshold tuning matches class weighting (+0.002, $p$=0.405) and ordinal models bring no gain. On all rows, boosting attains a micro-F1 of 0.746, in the range reported for strong public solutions. However, leave-region-out validation lowers the forest's macro-F1 from 0.660 to 0.449, below a model that never sees geography (0.480): the encoding that drives the gain does not transfer to unseen regions.
+\end{abstract}
+\begin{IEEEkeywords}
+damage grading, target encoding, class imbalance, ordinal classification, threshold tuning, spatial cross-validation, random forest, gradient boosting
+\end{IEEEkeywords}
+
+\section{Introduction}
+After the 2015 Gorkha earthquake, Nepal surveyed about 800,000 buildings and graded each from 1 (low damage) to 3 (near-complete destruction); the \emph{Richter's Predictor} competition~\cite{drivendata} released 260,601 of them with 38 attributes: structure, age, footprint, height, materials and three nested administrative ids. Predicting the grade from cheap-to-record attributes ranks buildings for inspection. Always predicting grade~2 gives 56.9\% accuracy and finds no low-damage or destroyed building, so we report \textbf{macro-F1} next to accuracy, which equals micro-F1 for single-label multi-class prediction~\cite{benchmark}.
+
+We ask: \textbf{RQ1} which feature-extraction steps improve classical classifiers? \textbf{RQ2} does class weighting, threshold tuning or an ordinal formulation raise macro-F1, and how do they compare? \textbf{RQ3} which family is best, including gradient boosting, and how do the scores compare with the competition metric? \textbf{RQ4} do conclusions hold on all rows, and do the models transfer to regions not seen in training? Following the course brief, classical pattern recognition is the contribution and deep learning is a comparison only. This version addresses five reviewer comments: leave-region-out CV (Sec.~\ref{sec:region}), an ordinal approach (Sec.~\ref{sec:rules}), gradient boosting with competition-metric comparison (Sec.~\ref{sec:boost}), threshold tuning as an alternative to class weighting (Sec.~\ref{sec:rules}), and a corrected page footer.
+
+\section{Data and Representativeness of the Subsample}
+\label{sec:data}
+The file has \textbf{260,601 buildings, 38 attributes, no missing values}: three geographic ids (31 / 1,414 / 11,595 distinct values), 5 numeric, 8 categorical and 22 binary flags. Class shares are 9.6 / 56.9 / 33.5\% (Fig.~\ref{fig:eda}). Geography is a strong but nominal signal: the grade-3 share per level-1 region ranges from 8.6\% to 80.8\%, and the ids are labels, not quantities. Exact SVMs, forests and nested tuning scale poorly, so the main comparison uses one fixed-seed class-proportional \textbf{20,000-row subsample}; the scalable methods are repeated on all rows (Sec.~\ref{sec:full}).
+
+\begin{figure}[!t]\centering\includegraphics[width=0.8\linewidth]{figs/eda.png}\caption{Class shares (left), log(1+age) by damage grade (middle) and share of grade-3 buildings per \texttt{geo\_level\_1} region (right).}\label{fig:eda}\end{figure}
+
+Table~\ref{tab:dist} and Fig.~\ref{fig:dist} check how representative the subsample is. Class shares, the five numeric attributes (KS $\leq$ 0.0087), the eight categorical attributes (largest level-share gap 0.78\%) and the flags are statistically indistinguishable from the full data, and the coarse geography survives (grade-3 shares per level-1 region correlate at $r$=0.995). The fine geography does not: sampling thins every region 13-fold, the median level-3 region drops from 14 to 2 buildings, 67\% of the buildings sit in regions with at most five buildings (3\% in the full data), and 17.2\% of test rows in a 5-fold split have a level-3 region never seen in training (0.5\% with all rows). The subsample is therefore a pessimistic test bed for the encoding that relies on fine regions.
+
+\begin{table}[!t]\caption{Subsample versus all rows (KS: two-sample Kolmogorov--Smirnov statistic).}\label{tab:dist}\centering\footnotesize
+\begin{tabular}{lccc}\toprule
+Quantity & All 260,601 & 20k subsample & KS / gap \\ \midrule
+Grade 1 / 2 / 3 share & 9.6 / 56.9 / 33.5\% & 9.6 / 56.9 / 33.5\% & 0.000 \\
+Numeric attributes (5), largest KS & -- & -- & 0.0087 \\
+Categorical (8), largest level-share gap & -- & -- & 0.78\% \\
+Level-1 regions; grade-3 share correlation & 31 & 31 & $r$=0.995 \\
+Level-2 regions present (median size) & 1,414 (120) & 1,239 (11) & -- \\
+Level-3 regions present (median size) & 11,595 (14) & 7,076 (2) & -- \\
+Buildings in level-3 regions with $\leq$5 buildings & 3.1\% & 66.7\% & -- \\
+Test rows whose level-3 region is unseen (80/20) & 0.5\% & 17.2\% & -- \\
+\bottomrule\end{tabular}
+\end{table}
+\begin{figure}[!t]\centering\includegraphics[width=0.95\linewidth]{figs/dist.png}\caption{20k subsample (orange) versus all rows (blue): class shares, building age, footprint area, and buildings per level-3 region (density scale).}\label{fig:dist}\end{figure}
+
+\section{Protocol and Methods}
+\subsection{Protocol and leakage control}
+Stratified 5-fold CV repeated 3 times (15 runs), identical splits for every method (paired comparisons); mean $\pm$ std (n$-$1). Metrics: accuracy (= micro-F1), macro-F1, per-class precision/recall, confusion matrices. Significance: paired $t$-test and the Nadeau--Bengio corrected resampled $t$-test~\cite{nadeau}, $t=\bar d/\sqrt{(1/k+n_{te}/n_{tr})s_d^2}$ with $k$=15 (5 on all rows); we quote corrected $p$-values. Every learned component---one-hot encoder, scaler, target encoder, PCA, selection, class weights, probability thresholds, ordinal cut-points---lives in a scikit-learn pipeline fitted on the training part of each fold only; thresholds and cut-points are chosen from out-of-fold (or out-of-bag) predictions inside the training fold, so the outer test fold is never touched.
+
+\subsection{Feature extraction}
+For region $r$ at level $l$ with $n_r$ training buildings, $n_{r,k}$ of grade $k$, the smoothed class probability shrinks towards the parent region~\cite{micci}:
+\begin{equation}
+p_l(k|r)=\frac{n_{r,k}+\alpha\,p_{l-1}(k|\mathrm{parent}(r))}{n_r+\alpha},\quad \alpha=20,\; p_0=\text{prior}.
+\end{equation}
+We use $P(\text{grade }1)$ and $P(\text{grade }3)$ at the three levels (six dense features). Training rows are encoded out-of-fold (inner 5-fold), and unseen regions fall back to their parent. ``TE+eng'' adds engineered features (log age, area$\times$height, height per floor, material counts, reinforced-concrete and mud/stone flags). Projection and selection: PCA (95\% variance), mutual-information and Fisher top-20.
+
+\subsection{Models}
+Decision tree (depth 10); random forest~\cite{breiman} (300 trees); SVM (RBF, polynomial, sigmoid); linear models (logistic regression, linear SVM, ridge, SGD, perceptron); gradient boosting (scikit-learn HistGradientBoosting, LightGBM~\cite{lightgbm}); and MLPs as a deep-learning reference. Hyper-parameters are fixed a priori unless stated; nested-CV tuning of eight models is in the repository.
+
+\subsection{Decision-rule modifications}
+\textbf{Class weighting:} $w_k=n/(3n_k)$ in the loss. \textbf{Threshold tuning} (cost-sensitive alternative~\cite{elkan}): the class probabilities $p$ are multiplied by weights $w$, chosen to maximise macro-F1 of $\arg\max_k w_k p_k$ on out-of-fold training probabilities (inner 3-fold), then the base model is refitted; no class weights are used in the loss. \textbf{Ordinal:} grades are ordered 1$<$2$<$3. \emph{Frank--Hall}~\cite{frankhall}: two forests estimate $P(y>1)$ and $P(y>2)$, giving $p_1=1-P(y>1)$, $p_2=P(y>1)-P(y>2)$, $p_3=P(y>2)$. \emph{Ordinal regression}: a forest regressor on the grade whose two cut-points are tuned for macro-F1 on its out-of-bag predictions. Besides accuracy and macro-F1 we report the mean absolute grade error (MAE) and the share of 1$\leftrightarrow$3 errors.
+
+\subsection{Leave-region-out validation}
+Ordinary CV lets the test fold share regions with the training fold. We hold out all buildings of whole \texttt{geo\_level\_1} regions: 5 \texttt{GroupKFold} folds of about six regions, and leave-one-region-out (LORO, 31 folds). The ids are nested (every level-2 and level-3 id belongs to a single level-1 region, checked), so level-2 and level-3 ids of held-out buildings are also unseen and the target encoder falls back to the global prior~\cite{roberts}. Predictions are pooled over folds. As a reference we include a forest that never sees any geography.
+
+\section{Results on the 20k Subsample}
+\subsection{Model families}
+Table~\ref{tab:fam} compares the families. The best raw baseline is a decision tree (macro-F1 0.581). The \textbf{class-weighted random forest} is best (0.658$\pm$0.007, +0.077, corrected $p<0.001$) and is statistically tied with the class-weighted linear SVM (0.656, $p$=0.586). Accuracy is almost flat across good models (0.70--0.715); the separation is in grade~1. The RBF-SVM, MLP and boosting models gain no macro-F1 over logistic regression and fall clearly below the weighted forest.
+
+\begin{table}[!t]\caption{Model families on the 20k subsample (TE+eng features; 15 runs; Rec1: recall of grade 1; s: wall-clock seconds for the 15 runs, indicative only because jobs ran at different machine loads).}\label{tab:fam}\centering\footnotesize
+\begin{tabular}{lcccr}\toprule
+Model & Accuracy (= micro-F1) & Macro-F1 & Rec1 & s \\ \midrule
+Decision tree, raw ids & 0.661$\pm$0.006 & 0.581$\pm$0.009 & 0.37 & 1 \\
+Decision tree, TE+eng & 0.688$\pm$0.009 & 0.609$\pm$0.013 & 0.39 & 4 \\
+Random forest & 0.714$\pm$0.005 & 0.640$\pm$0.008 & 0.40 & 83 \\
+Random forest, class-weighted & 0.708$\pm$0.006 & 0.658$\pm$0.007 & 0.54 & 87 \\
+Logistic regression & 0.715$\pm$0.006 & 0.641$\pm$0.009 & 0.41 & 2 \\
+Logistic regression, class-weighted & 0.671$\pm$0.005 & 0.641$\pm$0.006 & 0.77 & 2 \\
+Linear SVM, class-weighted & 0.700$\pm$0.004 & 0.656$\pm$0.006 & 0.63 & 14 \\
+SVM-RBF, class-weighted & 0.663$\pm$0.005 & 0.633$\pm$0.006 & 0.78 & 372 \\
+MLP 128-64 (reference only) & 0.710$\pm$0.004 & 0.635$\pm$0.011 & 0.41 & 47 \\
+HistGradientBoosting & 0.712$\pm$0.005 & 0.640$\pm$0.010 & 0.41 & 7 \\
+LightGBM & 0.711$\pm$0.005 & 0.639$\pm$0.007 & 0.41 & 9 \\
+LightGBM, class-weighted & 0.678$\pm$0.006 & 0.647$\pm$0.007 & 0.73 & 8 \\
+\bottomrule\end{tabular}
+\end{table}
+\begin{figure}[!t]\centering\includegraphics[width=0.8\linewidth]{figs/bars.png}\caption{Macro-F1 (mean $\pm$ std over 15 runs) of the main models on the 20k subsample.}\label{fig:bars}\end{figure}
+
+\subsection{Feature extraction (RQ1)}
+Table~\ref{tab:abl} and Fig.~\ref{fig:abl} show that \textbf{target encoding is the dominant step}: +0.141 macro-F1 for the SVM, +0.113 for the MLP and +0.029 for the tree (corrected $p$=0.008). Raw integer ids are poorly used by the SVM and MLP, whereas a tree can split on them, hence its smaller gain. Engineered features add at most 0.003 on top. Selection is within noise (MI top-20 +0.006, $p$=0.14), and \textbf{PCA hurts} (SVM $-$0.011, $p<0.001$) by keeping high-variance one-hot and flag directions.
+
+\begin{table}[!t]\caption{Feature-extraction ablation, macro-F1 (20k, 15 runs; steps after TE+eng are added on top of it).}\label{tab:abl}\centering\footnotesize
+\begin{tabular}{lcc}\toprule
+Feature set & Decision tree & SVM-RBF \\ \midrule
+raw ids & 0.581$\pm$0.009 & 0.477$\pm$0.009 \\
++ target encoding (TE) & 0.610$\pm$0.016 & 0.618$\pm$0.008 \\
++ TE + engineered & 0.609$\pm$0.013 & 0.621$\pm$0.009 \\
++ MI top-20 & 0.613$\pm$0.009 & 0.627$\pm$0.008 \\
++ Fisher top-20 & 0.613$\pm$0.010 & 0.630$\pm$0.007 \\
++ PCA 95\% & 0.588$\pm$0.012 & 0.610$\pm$0.009 \\
+\bottomrule\end{tabular}
+\end{table}
+\begin{figure}[!t]\centering\includegraphics[width=0.78\linewidth]{figs/ablation.png}\caption{Macro-F1 as feature steps are added (mean $\pm$ std over 15 runs).}\label{fig:abl}\end{figure}
+
+\subsection{Class weighting, threshold tuning and ordinal models (RQ2)}
+\label{sec:rules}
+Table~\ref{tab:rule} compares the decision-rule alternatives on identical splits. Class weighting raises the forest's macro-F1 (+0.018, $p<0.001$) by moving the boundary towards the rare class (Rec1 0.40$\to$0.54) at a 0.6-point accuracy cost. \textbf{Threshold tuning achieves the same}: forest + thresholds is +0.020 over the plain forest ($p<0.001$) and indistinguishable from class weighting (+0.002, $p$=0.405); stacking both adds nothing (+0.001, $p$=0.394). For boosting, whose class-weighted variant is inferior, thresholds are the better remedy: HistGradientBoosting gains +0.019 ($p$=0.002) and ties the weighted forest (+0.001, $p$=0.783). LightGBM with class weights gains only +0.008 ($p$=0.046). Thresholds make the trade-off explicit and tunable after training, whereas weighting needs a refit.
+
+\textbf{Ordinal models do not beat the balanced forest.} Frank--Hall with class weights ties it (+0.001, $p$=0.693), without class weights it ties the plain forest (+0.001, $p$=0.541), and ordinal regression with tuned cut-points is slightly lower ($-$0.005, $p$=0.135). Ordinal structure does not reduce the gravest errors either: 1$\leftrightarrow$3 confusions are already rare (0.44\% for the weighted forest) and are not lower for the ordinal models (0.60\% and 0.31\%); MAE is lowest for the unweighted models (forest 0.288, Frank--Hall 0.290) simply because they favour the majority grade. A plausible reason is that after target encoding the three classes are already well ordered in feature space, so an extra monotonic constraint has little left to add; we did not test this explanation separately.
+
+\begin{table}[!t]\caption{Decision-rule alternatives on the 20k subsample (15 runs). MAE: mean absolute grade error; 1$\leftrightarrow$3: share of buildings confused between grades 1 and 3 (\%).}\label{tab:rule}\centering\footnotesize
+\begin{tabular}{lccccc}\toprule
+Model & Acc. & Macro-F1 & Rec1 & MAE & 1$\leftrightarrow$3 \\ \midrule
+RF, no correction & 0.714 & 0.640$\pm$0.008 & 0.40 & 0.288 & 0.25 \\
+RF, class-weighted & 0.708 & 0.658$\pm$0.007 & 0.54 & 0.297 & 0.44 \\
+RF + threshold tuning & 0.704 & 0.660$\pm$0.007 & 0.59 & 0.302 & 0.57 \\
+Class-weighted RF + threshold tuning & 0.702 & 0.659$\pm$0.007 & 0.62 & 0.304 & 0.61 \\
+Ordinal Frank--Hall RF, unweighted & 0.714 & 0.641$\pm$0.007 & 0.41 & 0.290 & 0.31 \\
+Ordinal Frank--Hall RF, class-weighted & 0.705 & 0.659$\pm$0.008 & 0.58 & 0.301 & 0.60 \\
+Ordinal regression RF + tuned cut-points & 0.697 & 0.653$\pm$0.008 & 0.60 & 0.308 & 0.52 \\
+HistGB, no correction & 0.712 & 0.640$\pm$0.010 & 0.41 & 0.291 & 0.34 \\
+HistGB + threshold tuning & 0.703 & 0.659$\pm$0.007 & 0.61 & 0.303 & 0.64 \\
+LightGBM, class-weighted & 0.678 & 0.647$\pm$0.007 & 0.73 & 0.332 & 1.08 \\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Gradient boosting and the competition metric (RQ3)}
+\label{sec:boost}
+The competition scores \emph{micro-averaged F1}~\cite{benchmark}, which for single-label multi-class prediction equals accuracy; the accuracy columns in Tables~\ref{tab:fam} and~\ref{tab:full} are therefore directly the competition metric on our cross-validation folds (not on the hidden test set). Boosting is the most accurate family: HistGradientBoosting and LightGBM reach micro-F1 0.712 / 0.712 on 20k rows and 0.745 / 0.746 on all rows, with macro-F1 0.693 / 0.694. Publicly documented solutions to the competition report micro-F1 of roughly 0.75~\cite{goodsea}, so our all-rows cross-validated 0.745--0.746 is in the same range (a self-reported, informal comparison on different data splits). The class-weighted forest has a lower micro-F1 (0.742) but a higher macro-F1 (0.707): optimising micro-F1 favours the majority grade, optimising macro-F1 trades about 0.3 points of accuracy for about 1.4 points of macro-F1. On all rows, threshold-tuned HistGradientBoosting reaches macro-F1 0.704 and micro-F1 0.739 (Table~\ref{tab:full}), against 0.707 / 0.742 for the class-weighted forest.
+
+\begin{table}[!t]\caption{All 260,601 rows (5-fold CV, 5 runs) versus the 20k subsample (macro-F1 gain = all rows $-$ 20k).}\label{tab:full}\centering\footnotesize
+\begin{tabular}{lccccc}\toprule
+Model & Accuracy (= micro-F1) & Macro-F1 & MF1 20k & Gain & Rec1 \\ \midrule
+Random forest, class-weighted & 0.742$\pm$0.002 & 0.707$\pm$0.003 & 0.658 & +0.049 & 0.67 \\
+Linear SVM, class-weighted & 0.725$\pm$0.002 & 0.686$\pm$0.003 & 0.656 & +0.030 & 0.69 \\
+MLP 128-64 (reference) & 0.741$\pm$0.002 & 0.686$\pm$0.004 & 0.635 & +0.051 & 0.51 \\
+Logistic regression & 0.738$\pm$0.002 & 0.674$\pm$0.004 & 0.641 & +0.033 & 0.46 \\
+Decision tree, TE+eng & 0.732$\pm$0.002 & 0.672$\pm$0.006 & 0.609 & +0.063 & 0.48 \\
+Decision tree, raw ids & 0.685$\pm$0.001 & 0.604$\pm$0.009 & 0.581 & +0.023 & 0.36 \\
+HistGradientBoosting & 0.745$\pm$0.002 & 0.693$\pm$0.003 & 0.640 & +0.053 & 0.53 \\
+LightGBM & 0.746$\pm$0.001 & 0.694$\pm$0.002 & 0.639 & +0.054 & 0.53 \\
+HistGB + threshold tuning & 0.739$\pm$0.002 & 0.704$\pm$0.003 & 0.659 & +0.045 & 0.66 \\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Leave-region-out validation (RQ4)}
+\label{sec:region}
+Table~\ref{tab:reg} and Fig.~\ref{fig:reg} show that the models \textbf{do not transfer to unseen regions}. The balanced forest falls from macro-F1 0.660 (random folds) to 0.449 (five region folds) and 0.434 (LORO); the linear SVM and boosting fall by similar amounts, and logistic regression collapses to about 0.3 as it predicts almost only grade~2 (it has no geography to separate regions with 8.6\% and 80.8\% grade-3 share). Remarkably, a forest that \emph{never} sees geography reaches 0.480 under LORO, \emph{above} every model trained with the encoded geography: models learn to rely on the regional probabilities (55\% of the forest's importance) and are mis-calibrated when these fall back to a constant prior. Even the geography-free forest loses 0.05 relative to random folds (0.528 $\to$ 0.480), because regions differ in construction and class mix. Accuracy per held-out region ranges from 17\% to 75\% and is lower in regions with a high grade-3 share (Spearman $-$0.38, Fig.~\ref{fig:reg}, right), consistent with a shift of the class prior between regions. All-rows results (Table~\ref{tab:regfull}) show the same drop, so more data does not close the gap. The random-CV scores of Secs.~IV-A--IV-D therefore describe \emph{interpolation within surveyed regions} (e.g.\ inspecting the remaining buildings of districts already partially surveyed), not deployment in a new district; for the latter a geography-free model, or encodings calibrated on a few labelled local buildings (not tested here), is the safer choice.
+
+\begin{table}[!t]\caption{Leave-region-out CV on the 20k subsample, pooled out-of-fold macro-F1 (``random'': ordinary stratified 5-fold on the same rows; ``region-5'': 5 group folds of about six regions; fold mean$\pm$std of the region-5 folds; LORO: 31 folds).}\label{tab:reg}\centering\scriptsize
+\begin{tabular}{lccccc c}\toprule
+Model & Random & Region-5 & Region-5 fold & LORO F1 & LORO acc. & LORO Rec1 \\ \midrule
+Decision tree, raw ids & 0.584 & 0.375 & 0.370$\pm$0.040 & 0.363 & 0.528 & 0.20 \\
+Decision tree, TE+eng & 0.615 & 0.433 & 0.392$\pm$0.067 & 0.412 & 0.521 & 0.19 \\
+Logistic regression, TE+eng & 0.642 & 0.322 & 0.335$\pm$0.039 & 0.315 & 0.569 & 0.12 \\
+Linear SVM, balanced, TE+eng & 0.657 & 0.435 & 0.437$\pm$0.047 & 0.424 & 0.551 & 0.45 \\
+Random forest, balanced, TE+eng & 0.660 & 0.449 & 0.443$\pm$0.039 & 0.434 & 0.518 & 0.31 \\
+HistGradientBoosting, TE+eng & 0.641 & 0.392 & 0.397$\pm$0.048 & 0.386 & 0.550 & 0.18 \\
+RF without any geography (reference) & 0.528 & 0.479 & -- & 0.480 & 0.509 & -- \\
+\bottomrule\end{tabular}
+\end{table}
+\begin{figure}[!t]\centering\includegraphics[width=0.95\linewidth]{figs/region.png}\caption{Leave-region-out CV on the 20k subsample. Left: pooled macro-F1 under three protocols; the dashed line is a forest that never sees geography. Right: accuracy of the balanced forest on each held-out region against its grade-3 share (point size: region size).}\label{fig:reg}\end{figure}
+\begin{table}[!t]\caption{Leave-region-out (5 group folds) versus random 5-fold on all 260,601 rows, pooled.}\label{tab:regfull}\centering\footnotesize
+\begin{tabular}{lcccc}\toprule
+Model & Random F1 & Region-5 F1 & Region-5 acc. & Region-5 Rec1 \\ \midrule
+Decision tree, TE+eng & 0.672 & 0.404 & 0.518 & 0.24 \\
+Linear SVM, balanced, TE+eng & 0.686 & 0.428 & 0.561 & 0.42 \\
+HistGradientBoosting, TE+eng & 0.693 & 0.430 & 0.553 & 0.28 \\
+Random forest, balanced, TE+eng & 0.707 & 0.433 & 0.541 & 0.36 \\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Significance and tuning}
+Table~\ref{tab:sig} collects the paired comparisons behind the claims above; with 15 runs per method and the corrected test, differences below about 0.005 are not distinguishable. Nested-CV tuning (Table~\ref{tab:tune}) helps only models with poor defaults (linear SVM, tree), is negligible for the others and slightly negative for the forest, and costs two orders of magnitude more time than a single class-weighted forest, so the fixed settings of the main tables are kept.
+
+\begin{table}[!t]\caption{Selected paired comparisons of macro-F1 (Nadeau--Bengio corrected $p$; first method minus second).}\label{tab:sig}\centering\footnotesize
+\begin{tabular}{lccc}\toprule
+Comparison & Data & Mean diff. & Corrected $p$ \\ \midrule
+Balanced random forest vs raw decision tree & 20k & +0.077 & $<$0.001 \\
+Target encoding: SVM-RBF on TE vs raw & 20k & +0.141 & $<$0.001 \\
+Target encoding: tree on TE vs raw & 20k & +0.029 & 0.008 \\
+Feature extraction: MLP on TE+eng vs raw & 20k & +0.113 & $<$0.001 \\
+Mutual-information top-20 vs none (SVM-RBF) & 20k & +0.006 & 0.141 \\
+PCA 95 \% vs none (SVM-RBF) & 20k & $-$0.011 & $<$0.001 \\
+Balancing: random forest & 20k & +0.018 & $<$0.001 \\
+Balancing: SVM-RBF & 20k & +0.012 & 0.035 \\
+Balancing: linear SVM & 20k & +0.027 & $<$0.001 \\
+Balancing: logistic regression & 20k & +0.000 & 0.981 \\
+Balanced RF vs balanced linear SVM & 20k & +0.002 & 0.586 \\
+Balanced RF vs balanced SVM-RBF & 20k & +0.025 & $<$0.001 \\
+Balanced RF vs MLP & 20k & +0.023 & 0.002 \\
+Balanced RF vs decision tree (TE+eng) & 20k & +0.048 & $<$0.001 \\
+Threshold tuning RF vs plain RF & 20k & +0.020 & $<$0.001 \\
+Threshold tuning RF vs class-weighted RF & 20k & +0.002 & 0.405 \\
+Threshold tuning HistGB vs plain HistGB & 20k & +0.019 & 0.002 \\
+Ordinal Frank--Hall (weighted) vs class-weighted RF & 20k & +0.001 & 0.693 \\
+Ordinal regression vs class-weighted RF & 20k & $-$0.005 & 0.135 \\
+Balanced RF vs raw decision tree & all rows & +0.103 & $<$0.001 \\
+Balanced RF vs balanced linear SVM & all rows & +0.021 & $<$0.001 \\
+Balanced RF vs MLP & all rows & +0.021 & $<$0.001 \\
+Balanced RF vs logistic regression & all rows & +0.033 & $<$0.001 \\
+Balanced RF vs decision tree (TE+eng) & all rows & +0.035 & $<$0.001 \\
+Target encoding: tree on TE vs raw & all rows & +0.066 & $<$0.001 \\
+Feature extraction: MLP on TE+eng vs raw & all rows & +0.076 & $<$0.001 \\
+\bottomrule\end{tabular}
+\end{table}
+\begin{table}[!t]\caption{Nested-CV tuning (20k, 15 outer runs): macro-F1 before and after tuning.}\label{tab:tune}\centering\footnotesize
+\begin{tabular}{lcccc}\toprule
+Model & Untuned & Tuned & Gain & Corrected $p$ \\ \midrule
+Linear SVM (OvR) & 0.629 & 0.657 & +0.028 & $<$0.001 \\
+Decision tree depth 10 & 0.609 & 0.630 & +0.021 & 0.003 \\
+Nystroem RBF + logistic reg & 0.617 & 0.635 & +0.018 & 0.002 \\
+SVM RBF & 0.621 & 0.627 & +0.005 & 0.052 \\
+MLP 128-64 relu & 0.635 & 0.638 & +0.003 & 0.652 \\
+SVM polynomial deg 2 & 0.626 & 0.626 & $-$0.000 & 0.984 \\
+Logistic regression (softmax) & 0.641 & 0.639 & $-$0.002 & 0.695 \\
+Random forest & 0.640 & 0.636 & $-$0.003 & 0.396 \\
+\bottomrule\end{tabular}
+\end{table}
+
+\section{Larger Training Sets: 20k Versus 260k}
+\label{sec:full}
+\subsection{All rows}
+The scalable methods were rerun on every building with stratified 5-fold CV (Table~\ref{tab:full}, Fig.~\ref{fig:cmp}). Every model improves, by +0.033 (logistic regression) to +0.063 (tree on encoded features). Capacity pays only with data: models that exploit the sharper regional estimates (tree, forest, MLP) gain 0.05--0.06, linear models about 0.03, and the raw-id tree least. The ranking at the top is unchanged (class-weighted forest first), but the tie between the forest and the linear SVM on 20k becomes a clear forest win on all rows (+0.021, corrected $p<0.001$), and the MLP rises to tie the linear SVM at 0.686. Boosting reaches the highest accuracy at 51--157 s, against 662 s for the forest.
+
+\begin{figure}[!t]\centering\includegraphics[width=0.95\linewidth]{figs/cmp.png}\caption{Left: macro-F1 on the 20k subsample and on all rows (gain printed above the second bar). Right: per-class recall (dashed: 20k, solid: all rows).}\label{fig:cmp}\end{figure}
+
+\subsection{Learning curves and importances}
+We trained three models on nested training sets (2,000 to 208,480 rows) and scored them on a fixed 20\% hold-out (Table~\ref{tab:lc}, Fig.~\ref{fig:lc}). Nothing has saturated: from 20k to 208k rows the forest still gains +0.041 (+0.010 in the last doubling). The forest and the weighted linear SVM are tied up to about 10k rows; the forest then pulls ahead (+0.008 at 20k, +0.019 at 208k: 0.711 versus 0.692). The linear SVM keeps the higher grade-1 recall at every size but loses precision. Target-encoded geography carries 55\% of the forest's impurity importance on 20k and 59\% on all rows, shifting towards the fine level-3 features as regions become well-populated, which is consistent with Sec.~\ref{sec:data}.
+
+\begin{figure}[!t]\centering\includegraphics[width=0.78\linewidth]{figs/lc.png}\caption{Learning curves on a fixed hold-out: macro-F1 (left) and grade-1 recall (right) against training-set size (dotted line: 20k).}\label{fig:lc}\end{figure}
+\begin{table}[!t]\caption{Macro-F1 on a fixed 20\% hold-out versus training size (grade-1 recall in brackets).}\label{tab:lc}\centering\footnotesize
+\begin{tabular}{rccc}\toprule
+Training rows & Tree (TE+eng) & Linear SVM bal. & RF bal. \\ \midrule
+2,000 & 0.561 (0.35) & 0.617 (0.59) & 0.613 (0.47) \\
+5,000 & 0.578 (0.35) & 0.635 (0.62) & 0.637 (0.50) \\
+20,000 & 0.633 (0.45) & 0.662 (0.66) & 0.670 (0.57) \\
+50,000 & 0.649 (0.46) & 0.678 (0.68) & 0.689 (0.62) \\
+208,480 & 0.676 (0.49) & 0.692 (0.71) & 0.711 (0.68) \\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Errors by class and region}
+Trained on 20k versus 208k rows, the balanced forest improves accuracy from 0.714 to 0.745 on the same hold-out (Fig.~\ref{fig:err}); the gain comes from the diagonal of grades~1 and~3 and brings the predicted class shares closer to the true ones. Accuracy improves in 24 of 31 level-1 regions, by a median +0.037 in the 15 regions with at least 1,000 hold-out buildings but only +0.007 in the 16 smaller ones, consistent with sparse sub-regions being the main beneficiary of more data.
+
+\begin{figure}[!t]\centering\includegraphics[width=0.95\linewidth]{figs/err.png}\caption{Balanced forest trained on 20k versus 208k rows, tested on the same hold-out: confusion matrices and accuracy gain per level-1 region.}\label{fig:err}\end{figure}
+
+\section{Discussion and Limitations}
+\textbf{Why target encoding wins} (and fails to transfer): the ids carry the strongest signal but are nominal; the six dense regional probabilities summarise each region's class mix, and hierarchy, smoothing and out-of-fold encoding stop sparse regions from being over-trusted. The same property explains the region result: the encoding is a lookup of what happened in already-surveyed regions. \textbf{Why the decision rule matters:} macro-F1 weights grade~1 equally, whereas accuracy-optimal rules under-predict it; class weighting and threshold tuning both move the boundary and are equivalent on the forest, while thresholds suit boosting better. \textbf{Why ordinal modelling does not help:} 1$\leftrightarrow$3 errors are already only 0.3--0.6\%, and both ordinal variants optimise the same class boundaries. \textbf{Why the forest wins:} trees split on nominal-like ids and interactions without scaling, and the ensemble benefits most from more data.
+
+\textbf{Limitations.} The main comparison uses 20k of 260,601 rows (the all-rows runs use 5 folds only, so their tests have low power); the ``best'' model is selected on the folds it is reported on (we test it against rivals); hyper-parameters are mostly fixed; ordinal and region experiments were run on the subsample except where Table~\ref{tab:regfull} states otherwise; the comparison with public micro-F1 scores is informal; one earthquake and nominal classifiers on an ordinal target. Statements about causes are consistent with the data but not isolated by separate experiments.
+
+\section{Conclusion}
+Fold-safe hierarchical target encoding of the geographic ids is the most important step (macro-F1 +0.03 to +0.14 across families); PCA is harmful. Setting the decision rule for macro-F1 is the second lever, and class weighting and probability-threshold tuning are equally effective on the forest, with thresholds preferable for boosting. Ordinal decompositions give no gain. The class-weighted random forest is best on macro-F1 (0.658 on 20k, 0.707 on all rows) and boosting on micro-F1 (0.746), matching the roughly 0.75 of public solutions. The decisive caveat is spatial: validated on unseen regions, macro-F1 falls to about 0.43--0.45 and below a geography-free model, so the reported scores apply to inference inside surveyed regions. Future work: geography-robust training (e.g.\ randomly masking the encoding), local recalibration of regional priors, and exact kernel SVMs and ordinal losses on all rows.
+
+\section*{Individual Contributions}
+\textbf{Kommi Vishal Venkat Vaibhav (Track 1: data, evaluation, baselines):} data loading and EDA, stratified subsample, CV harness, leakage-free pipelines, metrics, corrected tests, raw baselines and the leave-region-out protocol. \textbf{KVNM Krishnavamsi (Track 2: feature extraction):} hierarchical out-of-fold target encoding, engineered features, PCA / MI / Fisher selection, ablation, importances. \textbf{Sri Harasha Adithya (Track 3: models and decision rules):} tree, forest, SVM, linear, boosting and MLP families, class weighting, threshold tuning, ordinal models, nested tuning and the full-data runs. \textbf{Reproducibility:} the standalone notebook \texttt{Earthquake\_Damage\_PR.ipynb} runs end to end without input (Python 3.12, scikit-learn 1.6, seed 42) from \texttt{data/train\_values.csv} and \texttt{train\_labels.csv}; the scripts in \texttt{code/} produce the cached results.
+
+\begin{thebibliography}{99}
+\bibitem{drivendata} DrivenData and Kathmandu Living Labs, ``Richter's Predictor: Modeling Earthquake Damage,'' data competition, 2019.
+\bibitem{benchmark} DrivenData, ``Richter's Predictor -- Benchmark,'' blog post. [Online]. Available: \url{https://blog.drivendata.org/blog/richters-predictor-benchmark}
+\bibitem{goodsea} Goodsea, ``Richter's Eye: 0.7521 scored solution,'' GitHub repository. [Online]. Available: \url{https://www.github.com/Goodsea/Richter-s-Eye}
+\bibitem{micci} D. Micci-Barreca, ``A preprocessing scheme for high-cardinality categorical attributes,'' \emph{ACM SIGKDD Explor.}, vol.~3, no.~1, 2001.
+\bibitem{nadeau} C. Nadeau and Y. Bengio, ``Inference for the generalization error,'' \emph{Mach. Learn.}, vol.~52, pp.~239--281, 2003.
+\bibitem{breiman} L. Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol.~45, pp.~5--32, 2001.
+\bibitem{frankhall} E. Frank and M. Hall, ``A simple approach to ordinal classification,'' in \emph{Proc. ECML}, 2001, pp.~145--156.
+\bibitem{elkan} C. Elkan, ``The foundations of cost-sensitive learning,'' in \emph{Proc. IJCAI}, 2001, pp.~973--978.
+\bibitem{lightgbm} G. Ke \emph{et al.}, ``LightGBM: A highly efficient gradient boosting decision tree,'' in \emph{Proc. NeurIPS}, 2017.
+\bibitem{roberts} D. R. Roberts \emph{et al.}, ``Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure,'' \emph{Ecography}, vol.~40, pp.~913--929, 2017.
+\bibitem{sklearn} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+\label{lastpg}
+\end{document}

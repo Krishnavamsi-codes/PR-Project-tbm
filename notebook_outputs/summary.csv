@@ -1,0 +1,11 @@
+Model,Accuracy,MacroF1,Rec1,Rec2,Rec3,Seconds
+"Decision tree, raw ids",0.661 +- 0.006,0.581 +- 0.009,0.37,0.801,0.507,18
+Random forest,0.714 +- 0.005,0.640 +- 0.008,0.398,0.837,0.597,26
+"Random forest, class-weighted",0.708 +- 0.006,0.658 +- 0.007,0.544,0.777,0.637,28
+RF + threshold tuning (unweighted base),0.704 +- 0.005,0.660 +- 0.007,0.594,0.753,0.652,76
+Class-weighted RF + threshold tuning,0.702 +- 0.007,0.659 +- 0.007,0.615,0.749,0.646,86
+Ordinal Frank-Hall RF (weighted),0.705 +- 0.006,0.659 +- 0.008,0.577,0.755,0.655,44
+Ordinal regression RF + tuned cut-points,0.697 +- 0.006,0.653 +- 0.008,0.595,0.749,0.638,150
+"Linear SVM, class-weighted",0.700 +- 0.004,0.656 +- 0.006,0.628,0.747,0.642,14
+HistGradientBoosting,0.712 +- 0.005,0.640 +- 0.010,0.414,0.828,0.602,7
+LightGBM,0.711 +- 0.005,0.639 +- 0.007,0.415,0.826,0.603,9

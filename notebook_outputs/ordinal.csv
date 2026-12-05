@@ -1,0 +1,6 @@
+Model,Accuracy,MacroF1,MAE,Err_1_vs_3_pct,Rec1
+Random forest,0.714,0.64,0.288,0.25,0.398
+"Random forest, class-weighted",0.708,0.658,0.297,0.44,0.544
+Ordinal Frank-Hall RF (weighted),0.705,0.659,0.301,0.6,0.577
+Ordinal Frank-Hall RF (unweighted),0.714,0.641,0.29,0.31,0.41
+Ordinal regression RF + tuned cut-points,0.697,0.653,0.308,0.52,0.595

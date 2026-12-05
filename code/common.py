@@ -347,3 +347,86 @@ class BalancedKNN(BaseEstimator, ClassifierMixin):
 
     def predict(self, X):
         return np.argmax(self.predict_proba(X), 1)
+
+
+# ------------------------------------------------ feedback round: ordinal + threshold tuning
+class OrdinalFH(BaseEstimator, ClassifierMixin):
+    """Frank-Hall ordinal decomposition of the 3 ordered damage grades.
+
+    Two binary classifiers estimate P(y > 0) and P(y > 1); class probabilities are
+    p0 = 1 - P(y>0), p1 = P(y>0) - P(y>1), p2 = P(y>1) (clipped, renormalised).
+    """
+
+    def __init__(self, base):
+        self.base = base
+
+    def fit(self, X, y):
+        y = np.asarray(y)
+        self.classes_ = np.array([0, 1, 2])
+        self.models_ = [clone(self.base).fit(X, (y > k).astype(int)) for k in (0, 1)]
+        return self
+
+    def predict_proba(self, X):
+        g0, g1 = (m.predict_proba(X)[:, 1] for m in self.models_)
+        P = np.column_stack([1 - g0, g0 - g1, g1]).clip(1e-9, None)
+        return P / P.sum(1, keepdims=True)
+
+    def predict(self, X):
+        return np.argmax(self.predict_proba(X), 1)
+
+
+class OrdinalRFReg(BaseEstimator, ClassifierMixin):
+    """Ordinal regression: random-forest regressor on the grade 0/1/2; the two cut-points are
+    tuned for macro-F1 on the forest's out-of-bag predictions (training data only)."""
+
+    def __init__(self, n_estimators=300, min_samples_leaf=2, seed=0):
+        self.n_estimators, self.min_samples_leaf, self.seed = n_estimators, min_samples_leaf, seed
+
+    def fit(self, X, y):
+        from sklearn.ensemble import RandomForestRegressor
+        y = np.asarray(y)
+        self.classes_ = np.array([0, 1, 2])
+        self.reg_ = RandomForestRegressor(self.n_estimators, min_samples_leaf=self.min_samples_leaf, oob_score=True,
+                                          n_jobs=1, random_state=self.seed).fit(X, y)
+        o = self.reg_.oob_prediction_
+        best, self.cuts_ = -1, (0.5, 1.5)
+        for c1 in np.linspace(0.3, 1.2, 19):
+            for c2 in np.linspace(c1 + 0.1, 1.9, 19):
+                s = f1_score(y, np.digitize(o, [c1, c2]), average="macro")
+                if s > best:
+                    best, self.cuts_ = s, (c1, c2)
+        return self
+
+    def predict(self, X):
+        return np.digitize(self.reg_.predict(X), self.cuts_)
+
+
+class OOFThreshold(BaseEstimator, ClassifierMixin):
+    """Class-probability threshold (per-class weight) tuning for macro-F1, as an alternative to
+    class weighting. Weights w maximise macro-F1 of argmax(w * p) on OUT-OF-FOLD probabilities
+    of the training data (inner stratified CV); the base model is then refitted on all of it."""
+
+    def __init__(self, base, cv=3, seed=0):
+        self.base, self.cv, self.seed = base, cv, seed
+
+    def fit(self, X, y):
+        from sklearn.model_selection import StratifiedKFold, cross_val_predict
+        y = np.asarray(y)
+        self.classes_ = np.array([0, 1, 2])
+        P = cross_val_predict(clone(self.base), X, y, method="predict_proba",
+                              cv=StratifiedKFold(self.cv, shuffle=True, random_state=self.seed))
+        best, self.w_ = -1, np.ones(3)
+        for w0 in np.geomspace(0.5, 8, 24):
+            for w2 in np.geomspace(0.5, 4, 16):
+                w = np.array([w0, 1.0, w2])
+                s = f1_score(y, np.argmax(P * w, 1), average="macro")
+                if s > best:
+                    best, self.w_ = s, w
+        self.model_ = clone(self.base).fit(X, y)
+        return self
+
+    def predict_proba(self, X):
+        return self.model_.predict_proba(X)
+
+    def predict(self, X):
+        return np.argmax(self.predict_proba(X) * self.w_, 1)
