@@ -21,7 +21,7 @@ figure to `results/` and `figures/`. Finished experiments are cached in `results
 | Short deck on how the review comments were addressed | `presentation/Feedback_Response.pptx` |
 | Scripts behind the feedback experiments | `code/feedback_experiments.py`, `region_cv.py`, `structure_only.py`, `full_feedback.py`; results in `results/fb/` |
 
-Rebuild the report: `cd report/ieee && python make_figs.py && python make_report.py && pdflatex report.tex` (twice).
+Rebuild the report PDF: `cd report/ieee && pdflatex report.tex` (twice).
 
 ## Protocol
 - Fixed-seed (42) class-proportional subsample of 20,000 rows; stratified 5-fold CV x 3 repeats = 15 runs.
