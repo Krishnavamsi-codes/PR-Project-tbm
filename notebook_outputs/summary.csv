@@ -1,11 +1,19 @@
-Model,Accuracy,MacroF1,Rec1,Rec2,Rec3,Seconds
-"Decision tree, raw ids",0.661 +- 0.006,0.581 +- 0.009,0.37,0.801,0.507,17
-Random forest,0.714 +- 0.005,0.639 +- 0.008,0.398,0.837,0.596,34
-"Random forest, class-weighted",0.709 +- 0.006,0.659 +- 0.008,0.545,0.779,0.637,31
-RF + threshold tuning (unweighted base),0.704 +- 0.006,0.660 +- 0.007,0.594,0.753,0.652,89
-Class-weighted RF + threshold tuning,0.703 +- 0.006,0.659 +- 0.008,0.609,0.754,0.643,97
-Ordinal Frank-Hall RF (weighted),0.705 +- 0.005,0.660 +- 0.008,0.584,0.755,0.654,52
-Ordinal regression RF + tuned cut-points,0.697 +- 0.006,0.654 +- 0.007,0.592,0.749,0.641,171
-"Linear SVM, class-weighted",0.700 +- 0.004,0.656 +- 0.006,0.628,0.747,0.642,20
-HistGradientBoosting,0.713 +- 0.005,0.641 +- 0.008,0.419,0.828,0.602,10
-LightGBM,0.712 +- 0.005,0.640 +- 0.007,0.416,0.826,0.603,10
+Rank,Model,MacroF1,micro_F1,Rec_grade1,p_vs_best,Verdict
+1,RF + threshold tuning (unweighted base),0.660 +- 0.007,0.704,0.594,-,BEST
+2,LightGBM + threshold tuning,0.660 +- 0.007,0.702,0.629,0.933,tied with best
+3,Class-weighted RF + threshold tuning,0.659 +- 0.007,0.702,0.615,0.845,tied with best
+4,HistGradientBoosting + threshold tuning,0.659 +- 0.007,0.703,0.608,0.770,tied with best
+5,Ordinal Frank-Hall RF (weighted),0.659 +- 0.008,0.705,0.577,0.474,tied with best
+6,"Random forest, class-weighted",0.658 +- 0.007,0.708,0.544,0.405,tied with best
+7,"Linear SVM, class-weighted",0.656 +- 0.006,0.7,0.628,0.243,tied with best
+8,Ordinal regression RF + tuned cut-points,0.653 +- 0.008,0.697,0.595,0.035,worse
+9,"LightGBM, class-weighted",0.647 +- 0.007,0.678,0.727,0.006,worse
+10,"Logistic regression, class-weighted",0.641 +- 0.006,0.671,0.77,0.000,worse
+11,Logistic regression,0.641 +- 0.009,0.715,0.405,0.000,worse
+12,Ordinal Frank-Hall RF (unweighted),0.641 +- 0.007,0.714,0.41,0.000,worse
+13,HistGradientBoosting,0.640 +- 0.010,0.712,0.414,0.001,worse
+14,Random forest,0.640 +- 0.008,0.714,0.398,0.000,worse
+15,LightGBM,0.639 +- 0.007,0.711,0.415,0.000,worse
+16,MLP 128-64 (reference only),0.635 +- 0.011,0.71,0.408,0.001,worse
+17,"Decision tree, + TE + engineered",0.609 +- 0.013,0.688,0.388,0.000,worse
+18,"Decision tree, raw ids",0.581 +- 0.009,0.661,0.37,0.000,worse

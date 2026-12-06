@@ -1,0 +1,6 @@
+Source,Model,micro_F1
+"This work, 20k subsample, 5x3-fold CV",HistGradientBoosting,0.7123
+"This work, 20k subsample, 5x3-fold CV",LightGBM,0.7115
+"This work, all 260,601 rows, 5-fold CV",All rows: HistGradientBoosting,0.7451 +- 0.0018
+"This work, all 260,601 rows, 5-fold CV",All rows: LightGBM,0.7456 +- 0.0013
+"Published solution (Goodsea, 'Richter's Eye', self-reported on the competition test set)",(their best submission),0.7521

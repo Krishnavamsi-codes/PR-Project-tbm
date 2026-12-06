@@ -1,0 +1,6 @@
+1. Best model on macro-F1: RF + threshold tuning (unweighted base) (0.660). Statistically tied with it (p >= 0.05): LightGBM + threshold tuning, Class-weighted RF + threshold tuning, HistGradientBoosting + threshold tuning, Ordinal Frank-Hall RF (weighted), Random forest, class-weighted, Linear SVM, class-weighted.
+2. Threshold tuning vs class weighting (RF): +0.002 macro-F1, p = 0.405 (not significant). Threshold tuning on boosting: +0.019 macro-F1, p = 0.0015 (significant).
+3. Ordinal Frank-Hall RF vs class-weighted RF: +0.001 macro-F1, p = 0.693 (not significant).
+4. Best competition score (micro-F1): All rows: LightGBM = 0.7456 on all rows (vs 0.7115 on 20,000 rows); published solution: 0.7521 (different splits, indicative only).
+5. Unseen regions: class-weighted RF macro-F1 is 0.660 with random folds and 0.434 with leave-one-region-out, so the scores hold for regions already present in the training data.
+6. Training-set size: class-weighted RF macro-F1 on the fixed hold-out is 0.666 with 20,000 rows and 0.711 with 208,480 rows.

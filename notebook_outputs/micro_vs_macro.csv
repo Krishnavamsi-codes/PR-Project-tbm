@@ -1,10 +1,10 @@
 Model,micro_F1,macro_F1,Rec_grade1
 "Decision tree, raw ids",0.661,0.5808,0.37
-Random forest,0.7142,0.6393,0.398
-"Random forest, class-weighted",0.7086,0.6586,0.545
+Random forest,0.7144,0.6395,0.398
+"Random forest, class-weighted",0.7078,0.6579,0.544
 "Linear SVM, class-weighted",0.7004,0.6563,0.628
-HistGradientBoosting,0.7126,0.6413,0.419
-LightGBM,0.7118,0.6398,0.416
-"LightGBM, class-weighted",0.6786,0.6476,0.727
-HistGradientBoosting + threshold tuning,0.7042,0.6593,0.591
-Ordinal Frank-Hall RF (weighted),0.7049,0.6602,0.584
+HistGradientBoosting,0.7123,0.6398,0.414
+LightGBM,0.7115,0.6392,0.415
+"LightGBM, class-weighted",0.6785,0.6475,0.727
+HistGradientBoosting + threshold tuning,0.7033,0.6589,0.608
+Ordinal Frank-Hall RF (weighted),0.7046,0.6587,0.577

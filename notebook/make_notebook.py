@@ -44,11 +44,11 @@ probability thresholds, ordinal cut-points) is fitted on the training part of ea
 | 3 | Model families on the 20k subsample, 5-fold x 3 repeats | 3 (gradient boosting) |
 | 4 | Class weighting vs probability-threshold tuning | 4 |
 | 5 | Ordinal models vs the balanced random forest | 2 |
-| 6 | Gradient boosting and the competition metric (micro-F1) | 3 |
+| 6 | Gradient boosting and the competition metric (micro-F1), incl. boosting on all 260,601 rows vs published scores | 3 |
 | 7 | Leave-region-out CV (grouped by `geo_level_1_id`) | 1 |
 | 8 | 20k vs all-rows learning curve (and optional full 5-fold run) | - |
 
-Run time: roughly 30 min on 16 cores (set `FAST = True` below for a 3-minute smoke test).""")
+Run time: roughly 25 min on 16 cores, of which about 4 min is the all-rows boosting run in Section 6 (set `FAST = True` below for a 3-minute smoke test).""")
 
 code('''
 import os
@@ -90,6 +90,7 @@ N_SPLITS, N_REPEATS = (3, 1) if FAST else (5, 3)
 N_JOBS = max(1, os.cpu_count() or 1)
 RUN_SLOW_SVM = False                         # exact RBF-SVM costs ~6 min on 16 cores; set True to include it
 RUN_FULL_5FOLD = False                       # True: also run 5-fold CV of two models on all 260,601 rows (~15 min)
+RUN_FULL_BOOST = not FAST                    # 5-fold CV of HistGB and LightGBM on all rows for the competition comparison (~4 min)
 OUT = Path("notebook_outputs"); OUT.mkdir(exist_ok=True)
 CANDIDATES = [Path("data"), Path("../data"), Path(".")]
 DATA = next((p for p in CANDIDATES if (p / "train_values.csv").exists()), None)
@@ -233,12 +234,27 @@ for n in ["OrdFH", "OrdReg"]:
 tab_ord
 ''')
 
-md("## 6. Gradient boosting and the competition metric (feedback 3)\nThe DrivenData competition reports **micro-averaged F1**. For single-label multi-class prediction micro-F1 equals accuracy, so the accuracy column below is directly the competition metric (on our cross-validation folds, not on the hidden test set; publicly reported solutions score roughly 0.745-0.753).")
+md("## 6. Gradient boosting and the competition metric (feedback 3)\nThe DrivenData competition reports **micro-averaged F1**. For single-label multi-class prediction micro-F1 equals accuracy, so the accuracy column below is directly the competition metric (on our cross-validation folds, not on the hidden test set). The first table is on the 20k subsample; the second cell retrains the two boosting models on all 260,601 rows, the setting in which competition entries are trained, and puts them next to a published score.")
 code('''
 rows = []
 for n in ["tree_raw", "RF", "RF_bal", "LinSVC_bal", "HistGB", "LGBM", "LGBM_bal", "HistGB_thr", "OrdFH"]:
     rows.append(dict(Model=RES[n]["label"], micro_F1=round(RES[n]["acc"].mean(), 4), macro_F1=round(RES[n]["f1"].mean(), 4), Rec_grade1=round(RES[n]["rec"][0], 3)))
 tab_micro = pd.DataFrame(rows); tab_micro.to_csv(OUT / "micro_vs_macro.csv", index=False); tab_micro
+''')
+code('''
+# Boosting on all 260,601 rows (5-fold, same pipeline and hyper-parameters as on the 20k subsample)
+if RUN_FULL_BOOST:
+    sp_full = list(StratifiedKFold(5, shuffle=True, random_state=SEED).split(XA, yA))
+    run("full_HistGB", B(hgb()), "All rows: HistGradientBoosting", X=XA, y=yA, splits=sp_full, n_jobs=5)
+    run("full_LGBM", B(lgbm()), "All rows: LightGBM", X=XA, y=yA, splits=sp_full, n_jobs=5)
+    rows = [dict(Source="This work, 20k subsample, 5x3-fold CV", Model=RES[n]["label"], micro_F1=f"{RES[n]['acc'].mean():.4f}") for n in ["HistGB", "LGBM"]]
+    rows += [dict(Source="This work, all 260,601 rows, 5-fold CV", Model=RES[n]["label"], micro_F1=f"{RES[n]['acc'].mean():.4f} +- {RES[n]['acc'].std(ddof=1):.4f}") for n in ["full_HistGB", "full_LGBM"]]
+    rows += [dict(Source="Published solution (Goodsea, 'Richter's Eye', self-reported on the competition test set)", Model="(their best submission)", micro_F1="0.7521")]
+    tab_comp = pd.DataFrame(rows); tab_comp.to_csv(OUT / "competition_comparison.csv", index=False)
+    print("Splits differ (our CV folds vs the hidden test set), so the comparison is indicative only.")
+else:
+    tab_comp = None; print("Skipped in FAST mode (RUN_FULL_BOOST = False).")
+tab_comp
 ''')
 
 md("## 7. Leave-region-out CV, grouped by `geo_level_1_id` (feedback 1)\nAll buildings of a region are held out together; since region ids are nested (checked below) the level-2 and level-3 ids of the test buildings are then unseen too. The target encoder falls back to the global prior, so the geographic features carry no information for held-out regions. Predictions are pooled over folds; for 5-fold `GroupKFold` the per-fold spread is also reported.")
@@ -303,10 +319,66 @@ else:
     print("Skipped (RUN_FULL_5FOLD = False). Cached results of the paper's all-rows runs are in results_full/summary.md")
 ''')
 
-md("## Summary\nAll tables were also written as CSV and the figures as PNG into `notebook_outputs/`.")
+md("""## Summary: which model is best?
+Everything below is computed from the runs above, so it always reflects the current results.
+* **Table A** ranks every model on the 20k subsample (identical 5x3 folds) by **macro-F1**, the project's selection metric. Models whose difference from the top model is *not* significant (corrected t-test, p >= 0.05) are marked as tied.
+* **Table B** gives the competition metric (**micro-F1**) of gradient boosting trained on **all 260,601 rows**, next to a published solution.
+* **Key findings** are printed at the end. All tables are also saved as CSV, and the figures as PNG, in `notebook_outputs/`.""")
 code('''
-final = pd.concat([table(["tree_raw", "RF", "RF_bal", "RF_thr", "RF_bal_thr", "OrdFH", "OrdReg", "LinSVC_bal", "HistGB", "LGBM"])], ignore_index=True)
-final.to_csv(OUT / "summary.csv", index=False); print(final.to_string(index=False))
+# ---- Table A: leaderboard on the 20k subsample (selection metric: macro-F1)
+ABLATION_ONLY = {"tree_te", "tree_mi", "tree_pca", "svc_raw", "svc_te_eng", "svc_pca"}   # feature-step variants, see Section 2
+cand = [n for n in RES if not n.startswith("full_") and n not in ABLATION_ONLY]
+rank = sorted(cand, key=lambda n: RES[n]["f1"].mean(), reverse=True)
+best = rank[0]
+rows = []
+for i, n in enumerate(rank, 1):
+    p = 1.0 if n == best else corr_ttest(best, n)[1]
+    rows.append(dict(Rank=i, Model=RES[n]["label"], MacroF1=f"{RES[n]['f1'].mean():.3f} +- {RES[n]['f1'].std(ddof=1):.3f}",
+                     micro_F1=round(RES[n]["acc"].mean(), 3), Rec_grade1=round(RES[n]["rec"][0], 3),
+                     p_vs_best=("-" if n == best else f"{p:.3f}"),
+                     Verdict=("BEST" if n == best else "tied with best" if p >= 0.05 else "worse")))
+tab_A = pd.DataFrame(rows); tab_A.to_csv(OUT / "summary.csv", index=False)
+print(f"Table A - all models on the {len(y):,}-row subsample, ranked by macro-F1 ({N_SPLITS}-fold x {N_REPEATS} repeats, identical splits)")
+print(tab_A.to_string(index=False))
+''')
+code('''
+# ---- Table B: competition metric (micro-F1) of boosting on all rows vs a published solution
+if "full_LGBM" in RES:
+    best_micro = max(["full_HistGB", "full_LGBM"], key=lambda n: RES[n]["acc"].mean())
+    print("Table B - competition metric (micro-F1)")
+    print(tab_comp.to_string(index=False))
+else:
+    best_micro = None
+    print("Table B skipped (all-rows boosting run disabled in FAST mode).")
+''')
+code('''
+# ---- Key findings (numbers taken from the runs above)
+tied = [RES[n]["label"] for n in rank[1:] if corr_ttest(best, n)[1] >= 0.05]
+sig = lambda p: "significant" if p < 0.05 else "not significant"
+d_thr, p_thr = corr_ttest("HistGB_thr", "HistGB")
+d_rw, p_rw = corr_ttest("RF_thr", "RF_bal")
+d_ord, p_ord = corr_ttest("OrdFH", "RF_bal")
+rf_reg = tab_region.set_index("Model").loc["Random forest, class-weighted"]
+lc_rf = lc[lc.model == "Random forest, class-weighted"].set_index("n").macro_f1
+lines = [
+    f"1. Best model on macro-F1: {RES[best]['label']} ({RES[best]['f1'].mean():.3f}). "
+    f"Statistically tied with it (p >= 0.05): {', '.join(tied) if tied else 'none'}.",
+    f"2. Threshold tuning vs class weighting (RF): {d_rw:+.3f} macro-F1, p = {p_rw:.3f} ({sig(p_rw)}). "
+    f"Threshold tuning on boosting: {d_thr:+.3f} macro-F1, p = {p_thr:.4f} ({sig(p_thr)}).",
+    f"3. Ordinal Frank-Hall RF vs class-weighted RF: {d_ord:+.3f} macro-F1, p = {p_ord:.3f} ({sig(p_ord)}).",
+]
+if best_micro:
+    lines.append(f"4. Best competition score (micro-F1): {RES[best_micro]['label']} = {RES[best_micro]['acc'].mean():.4f} on all rows "
+                 f"(vs {RES['LGBM']['acc'].mean():.4f} on {len(y):,} rows); published solution: 0.7521 (different splits, indicative only).")
+lines.append(f"5. Unseen regions: class-weighted RF macro-F1 is {rf_reg.random_F1:.3f} with random folds and {rf_reg.LORO_F1:.3f} "
+             f"with leave-one-region-out, so the scores hold for regions already present in the training data.")
+if lc_rf.index[-1] > 20000:
+    lines.append(f"6. Training-set size: class-weighted RF macro-F1 on the fixed hold-out is {lc_rf.loc[20000]:.3f} with 20,000 rows "
+                 f"and {lc_rf.iloc[-1]:.3f} with {lc_rf.index[-1]:,} rows.")
+print("KEY FINDINGS")
+for l in lines:
+    print(l)
+(OUT / "key_findings.txt").write_text("\\n".join(lines), encoding="utf-8")
 ''')
 
 nb = nbf.v4.new_notebook()

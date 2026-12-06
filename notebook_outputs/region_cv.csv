@@ -2,5 +2,5 @@ Model,random_acc,random_F1,region5_acc,region5_F1,region5_F1_fold_std,LORO_acc,L
 "Decision tree, TE+eng",0.692,0.615,0.497,0.433,0.067,0.521,0.412,0.191
 Logistic regression,0.715,0.642,0.568,0.322,0.039,0.569,0.315,0.115
 "Linear SVM, class-weighted",0.7,0.657,0.553,0.435,0.047,0.551,0.424,0.447
-"Random forest, class-weighted",0.71,0.66,0.539,0.446,0.046,0.522,0.434,0.318
-HistGradientBoosting,0.715,0.644,0.562,0.403,0.057,0.553,0.394,0.188
+"Random forest, class-weighted",0.71,0.66,0.54,0.449,0.039,0.518,0.434,0.31
+HistGradientBoosting,0.713,0.641,0.555,0.392,0.048,0.55,0.386,0.176
