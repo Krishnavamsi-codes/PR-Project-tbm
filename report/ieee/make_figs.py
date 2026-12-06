@@ -14,9 +14,11 @@ OUT.mkdir(exist_ok=True)
 plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.spines.top": False, "axes.spines.right": False,
                      "axes.grid": True, "grid.alpha": .25, "figure.dpi": 150})
 for src, dst in [("figures/eda_overview.png", "eda.png"), ("report/build/fig_bars.png", "bars.png"), ("report/build/fig_ablation.png", "ablation.png"),
-                 ("figures/scale_distributions.png", "dist.png"), ("figures/scale_learning_curve.png", "lc.png"),
+                 ("figures/scale_distributions.png", "dist.png"),
                  ("report/build/fig_scale_cmp.png", "cmp.png"), ("figures/error_study.png", "err.png")]:
     shutil.copy(ROOT / src, OUT / dst)
+import lc_figure  # learning curve drawn from the notebook's results (notebook_outputs/learning_curve.csv)
+lc_figure.draw(OUT / "lc.png")
 
 R = json.load(open(ROOT / "results/fb/region_cv_20k.json"))
 SO = json.load(open(ROOT / "results/fb/structure_only.json"))

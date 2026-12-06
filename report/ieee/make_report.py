@@ -139,7 +139,13 @@ P["T_full"] = table("All 260,601 rows (5-fold CV, 5 runs) versus the 20k subsamp
                     ["Model", "Accuracy (= micro-F1)", "Macro-F1", "MF1 20k", "Gain", "Rec1"], fr)
 
 # ---------------------------------------------------------------- learning curve table
-cv = lambda m, n: next(r for r in SC["curve"] if r["model"] == m and r["n"] == n)
+# taken from the notebook's own run (Section 8), so report and notebook show the same learning curve
+import pandas as pd
+_LC = pd.read_csv(ROOT / "notebook_outputs/learning_curve.csv")
+_ALIAS = {"Linear SVM, balanced": "Linear SVM, class-weighted", "Random forest, balanced": "Random forest, class-weighted"}
+def cv(m, n):
+    r = _LC[(_LC.model == _ALIAS.get(m, m)) & (_LC.n == n)].iloc[0]
+    return {"f1": float(r.macro_f1), "rec1": float(r.rec1), "acc": float(r.acc)}
 sizes = [2000, 5000, 20000, 50000, 208480]
 LM = ["Decision tree (TE+eng)", "Linear SVM, balanced", "Random forest, balanced"]
 P["T_lc"] = table("Macro-F1 on a fixed 20\\% hold-out versus training size (grade-1 recall in brackets).", "tab:lc", "rccc", ["Training rows"] + ["Tree (TE+eng)", "Linear SVM bal.", "RF bal."],
